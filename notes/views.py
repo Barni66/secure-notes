@@ -8,10 +8,11 @@ from .models import Note
 from django.db import connection
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from cryptography.fernet import Fernet
-from django.conf import settings
 from django.contrib.auth.decorators import login_required
 import logging
+
+from cryptography.fernet import Fernet
+from django.conf import settings
 
 # Create your views here.
 
@@ -105,32 +106,27 @@ def create_note(request):
         secret = request.POST.get("secret")
 
 
-        # Note.objects.create(
-        #     owner=request.user,
-        #     title=title,
-        #     content=content,
-        #     secret=secret
-        # )
-
         #5 Cryptographic Failures
-        # The problem can be solved by uncommenting the following part:
-
-        cipher = Fernet(settings.FERNET_KEY)
-        
-        cipher.encrypt(
-            secret.encode()
-        )
-
-        encrypted_secret = cipher.encrypt(
-            secret.encode()
-        ).decode()
-
         Note.objects.create(
             owner=request.user,
             title=title,
             content=content,
-            secret=encrypted_secret
+            secret=secret
         )
+
+        # Correct version: encrypt once before saving, then decrypt only
+        # when displaying the note.
+        # cipher = Fernet(settings.FERNET_KEY)
+        # encrypted_secret = (
+        #     cipher.encrypt(secret.encode("utf-8")).decode("ascii")
+        #     if secret else ""
+        # )
+        # Note.objects.create(
+        #     owner=request.user,
+        #     title=title,
+        #     content=content,
+        #     secret=encrypted_secret
+        # )
 
         return redirect("/notes/")
 
@@ -162,10 +158,18 @@ def note_view(request, id):
     # owner=request.user
     # )
 
+    secret = note.secret or ""
+    # Correct version for flaw #5:
+    # cipher = Fernet(settings.FERNET_KEY)
+    # secret = (
+    #     cipher.decrypt(note.secret.encode()).decode()
+    #     if note.secret else ""
+    # )
+
     return render(
         request,
         "notes/note.html",
-        {"note": note}
+        {"note": note, "secret": secret}
     )
 
 @login_required
