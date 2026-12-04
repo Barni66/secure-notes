@@ -7,7 +7,7 @@ from django.contrib.auth import logout
 from .models import Note
 from django.db import connection
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.contrib.auth.decorators import login_required
 import logging
 
@@ -30,9 +30,11 @@ def register(request):
         username = request.POST.get("username")
         password = request.POST.get("password")
 
-        # Weak passwords are accepted
-        #3 Identification and Authentication Failures
+        # Flaw 3: The submitted password is accepted without checking its strength.
+        # This lets users choose easy-to-guess passwords that make accounts easier to break into.
 
+        # Correct version for flaw #3: validate the password against Django's configured rules.
+        # If it fails validation, show an error instead of creating the account.
         # try:
         #     validate_password(password)
         # except ValidationError:
@@ -63,16 +65,16 @@ def login_view(request):
             password=password
         )
 
-        # Failed login attempts are not logged.
-        # Administrators cannot detect brute-force attacks.
-        #4 Security Logging and Monitoring Failures
+        # Flaw 4: Failed login attempts are not recorded in a security log.
+        # Without those records, an administrator may not notice repeated password-guessing attempts.
 
         if user:
             login(request, user)
 
             return redirect("/notes/")
 
-        # Correct version:
+        # Correct version for flaw #4: write successful and failed login attempts to the logger.
+        # These records help administrators investigate suspicious sign-in activity.
         # if user:
         #     login(request, user)
 
@@ -105,8 +107,8 @@ def create_note(request):
         content = request.POST.get("content")
         secret = request.POST.get("secret")
 
-
-        #5 Cryptographic Failures
+        # Flaw 5: The secret is saved as plain text instead of being encrypted.
+        # Anyone who can read the database can read the secret directly.
         Note.objects.create(
             owner=request.user,
             title=title,
@@ -114,9 +116,11 @@ def create_note(request):
             secret=secret
         )
 
-        # Correct version: encrypt once before saving, then decrypt only
-        # when displaying the note.
-        # cipher = Fernet(settings.FERNET_KEY)
+        # Correct version for flaw #5: encrypt the secret before it is written to the database.
+        # The database then contains ciphertext, which requires the Fernet key to read.
+        # if not settings.FERNET_KEY:
+        #     raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
+        # cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
         # encrypted_secret = (
         #     cipher.encrypt(secret.encode("utf-8")).decode("ascii")
         #     if secret else ""
@@ -150,19 +154,23 @@ def note_view(request, id):
 
     # No ownership check
     #1 Broken Access Control
-    note = Note.objects.get(id=id)
+    #note = Note.objects.get(id=id)
 
-    # Correct version:
-    # note = Note.objects.get(
-    # id=id,
-    # owner=request.user
-    # )
+    # Correct version for flaw #1: retrieve the note only if it belongs to the current user.
+    # A note owned by someone else is not returned, so it cannot be viewed through this request.
+    note = Note.objects.get(
+        id=id,
+        owner=request.user,
+    )
 
     secret = note.secret or ""
-    # Correct version for flaw #5:
-    # cipher = Fernet(settings.FERNET_KEY)
+    # Correct version for flaw #5: decrypt the stored ciphertext when displaying the note.
+    # The key lets the application show the original secret to the authorized user.
+    # if not settings.FERNET_KEY:
+    #     raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
+    # cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
     # secret = (
-    #     cipher.decrypt(note.secret.encode()).decode()
+    #     cipher.decrypt(note.secret.encode("ascii")).decode("utf-8")
     #     if note.secret else ""
     # )
 
@@ -175,8 +183,11 @@ def note_view(request, id):
 @login_required
 def delete_note(request, id):
 
+    # Flaw 1: This lookup checks the note ID but not who owns the note.
+    # Any logged-in user who knows another note's ID can delete it.
     note = Note.objects.get(id=id)
-    # Correct version for flaw #1
+    # Correct version for flaw #1: include the current user in the note lookup.
+    # This prevents a user from deleting a note owned by someone else.
     # note = Note.objects.get(
         # id=id,
         # owner=request.user
@@ -197,14 +208,16 @@ def search_view(request):
 
         with connection.cursor() as cursor:
             cursor.execute(
-                #2. SQL injection
+                # Flaw 2: The search text is inserted directly into the SQL command.
+                # Crafted input can change the query instead of being treated only as search text.
                 f"SELECT * FROM notes_note WHERE title LIKE '%{query}%'"
                 
             )
 
             results = cursor.fetchall()
 
-            # Correct version:
+            # Correct version for flaw #2: use a parameterized query or the ORM below.
+            # User input is then treated as search data, not as part of the SQL command.
             # cursor.execute(
             #     "SELECT * FROM notes_note WHERE title LIKE %s",
             #     [f"%{query}%"]
