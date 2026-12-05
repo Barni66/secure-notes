@@ -35,19 +35,19 @@ def register(request):
 
         # Correct version for flaw #3: validate the password against Django's configured rules.
         # If it fails validation, show an error instead of creating the account.
-        try:
-            validate_password(password)
-        except ValidationError:
-            return render(
-                request,
-                "notes/register.html",
-                {"error": "Weak password"}
-            )
+        # try:
+        #     validate_password(password)
+        # except ValidationError:
+        #     return render(
+        #         request,
+        #         "notes/register.html",
+        #         {"error": "Weak password"}
+        #     )
 
-        User.objects.create_user(
-            username=username,
-            password=password
-        )
+        # User.objects.create_user(
+        #     username=username,
+        #     password=password
+        # )
 
         return redirect("/")
 
@@ -108,30 +108,30 @@ def create_note(request):
         secret = request.POST.get("secret")
 
         # Flaw 5: The secret is saved as plain text instead of being encrypted.
-        # Anyone who can read the database can read the secret directly.
-        # Note.objects.create(
-        #     owner=request.user,
-        #     title=title,
-        #     content=content,
-        #     secret=secret
-        # )
-
-        # Correct version for flaw #5: encrypt the secret before it is written to the database.
-        # The database then contains ciphertext, which requires the Fernet key to read.
-        # There is still code to uncomment in note_view() to decrypt the secret when it is displayed to the user.
-        if not settings.FERNET_KEY:
-            raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
-        cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
-        encrypted_secret = (
-            cipher.encrypt(secret.encode("utf-8")).decode("ascii")
-            if secret else ""
-        )
+        #Anyone who can read the database can read the secret directly.
         Note.objects.create(
             owner=request.user,
             title=title,
             content=content,
-            secret=encrypted_secret
+            secret=secret
         )
+
+        # Correct version for flaw #5: encrypt the secret before it is written to the database.
+        # The database then contains ciphertext, which requires the Fernet key to read.
+        # There is still code to uncomment in note_view() to decrypt the secret when it is displayed to the user.
+        # if not settings.FERNET_KEY:
+        #     raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
+        # cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
+        # encrypted_secret = (
+        #     cipher.encrypt(secret.encode("utf-8")).decode("ascii")
+        #     if secret else ""
+        # )
+        # Note.objects.create(
+        #     owner=request.user,
+        #     title=title,
+        #     content=content,
+        #     secret=encrypted_secret
+        # )
 
         return redirect("/notes/")
 
@@ -168,13 +168,13 @@ def note_view(request, id):
     secret = note.secret or ""
     # Correct version for flaw #5: decrypt the stored ciphertext when displaying the note.
     # The key lets the application show the original secret to the authorized user.
-    if not settings.FERNET_KEY:
-        raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
-    cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
-    secret = (
-        cipher.decrypt(note.secret.encode("ascii")).decode("utf-8")
-        if note.secret else ""
-    )
+    # if not settings.FERNET_KEY:
+    #     raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
+    # cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
+    # secret = (
+    #     cipher.decrypt(note.secret.encode("ascii")).decode("utf-8")
+    #     if note.secret else ""
+    # )
 
     return render(
         request,
