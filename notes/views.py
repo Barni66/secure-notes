@@ -109,28 +109,29 @@ def create_note(request):
 
         # Flaw 5: The secret is saved as plain text instead of being encrypted.
         # Anyone who can read the database can read the secret directly.
-        Note.objects.create(
-            owner=request.user,
-            title=title,
-            content=content,
-            secret=secret
-        )
-
-        # Correct version for flaw #5: encrypt the secret before it is written to the database.
-        # The database then contains ciphertext, which requires the Fernet key to read.
-        # if not settings.FERNET_KEY:
-        #     raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
-        # cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
-        # encrypted_secret = (
-        #     cipher.encrypt(secret.encode("utf-8")).decode("ascii")
-        #     if secret else ""
-        # )
         # Note.objects.create(
         #     owner=request.user,
         #     title=title,
         #     content=content,
-        #     secret=encrypted_secret
+        #     secret=secret
         # )
+
+        # Correct version for flaw #5: encrypt the secret before it is written to the database.
+        # The database then contains ciphertext, which requires the Fernet key to read.
+        # There is still code to uncomment in note_view() to decrypt the secret when it is displayed to the user.
+        if not settings.FERNET_KEY:
+            raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
+        cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
+        encrypted_secret = (
+            cipher.encrypt(secret.encode("utf-8")).decode("ascii")
+            if secret else ""
+        )
+        Note.objects.create(
+            owner=request.user,
+            title=title,
+            content=content,
+            secret=encrypted_secret
+        )
 
         return redirect("/notes/")
 
@@ -154,25 +155,26 @@ def note_view(request, id):
 
     # No ownership check
     #1 Broken Access Control
-    #note = Note.objects.get(id=id)
+    note = Note.objects.get(id=id)
 
     # Correct version for flaw #1: retrieve the note only if it belongs to the current user.
     # A note owned by someone else is not returned, so it cannot be viewed through this request.
-    note = Note.objects.get(
-        id=id,
-        owner=request.user,
-    )
+    # Keep in mind that note_delete() also needs the same ownership check to prevent a user from deleting someone else's note.
+    # note = Note.objects.get(
+    #     id=id,
+    #     owner=request.user,
+    # )
 
     secret = note.secret or ""
     # Correct version for flaw #5: decrypt the stored ciphertext when displaying the note.
     # The key lets the application show the original secret to the authorized user.
-    # if not settings.FERNET_KEY:
-    #     raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
-    # cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
-    # secret = (
-    #     cipher.decrypt(note.secret.encode("ascii")).decode("utf-8")
-    #     if note.secret else ""
-    # )
+    if not settings.FERNET_KEY:
+        raise ImproperlyConfigured("Set the FERNET_KEY environment variable.")
+    cipher = Fernet(settings.FERNET_KEY.encode("ascii"))
+    secret = (
+        cipher.decrypt(note.secret.encode("ascii")).decode("utf-8")
+        if note.secret else ""
+    )
 
     return render(
         request,
@@ -189,9 +191,9 @@ def delete_note(request, id):
     # Correct version for flaw #1: include the current user in the note lookup.
     # This prevents a user from deleting a note owned by someone else.
     # note = Note.objects.get(
-        # id=id,
-        # owner=request.user
-        # )
+    #     id=id,
+    #     owner=request.user
+    #     )
 
     note.delete()
 
