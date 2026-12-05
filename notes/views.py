@@ -35,14 +35,14 @@ def register(request):
 
         # Correct version for flaw #3: validate the password against Django's configured rules.
         # If it fails validation, show an error instead of creating the account.
-        # try:
-        #     validate_password(password)
-        # except ValidationError:
-        #     return render(
-        #         request,
-        #         "notes/register.html",
-        #         {"error": "Weak password"}
-        #     )
+        try:
+            validate_password(password)
+        except ValidationError:
+            return render(
+                request,
+                "notes/register.html",
+                {"error": "Weak password"}
+            )
 
         User.objects.create_user(
             username=username,

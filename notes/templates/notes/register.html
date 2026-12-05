@@ -7,6 +7,10 @@
 
 <h1>Register</h1>
 
+{% if error %}
+    <p role="alert">{{ error }}</p>
+{% endif %}
+
 <form method="POST">
     {% csrf_token %}
 
